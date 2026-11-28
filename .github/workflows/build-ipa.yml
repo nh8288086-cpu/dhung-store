@@ -1,0 +1,61 @@
+name: Build dhungstore IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare web resources
+        run: |
+          mkdir -p ios/dhungstore/Resources
+          cp index.html ios/dhungstore/Resources/index.html
+          if [ -f logo.png ]; then
+            cp logo.png ios/dhungstore/Resources/logo.png
+          fi
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Generate Xcode project
+        run: |
+          cd ios
+          xcodegen generate
+
+      - name: Build unsigned iOS app (arm64, iOS 15+)
+        run: |
+          cd ios
+          xcodebuild \
+            -project dhungstore.xcodeproj \
+            -scheme dhungstore \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            ARCHS=arm64 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SYMROOT="$(pwd)/build" \
+            build
+
+      - name: Package IPA for TrollStore
+        run: |
+          mkdir -p Payload
+          cp -r ios/build/Release-iphoneos/dhungstore.app Payload/
+          zip -qry dhungstore.ipa Payload
+
+      - name: Upload dhungstore.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dhungstore-ipa
+          path: dhungstore.ipa
